@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>__TITLE__ (video)</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  video, img { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; }
+</style>
+</head>
+<body>
+<script>
+  // Imported wallpaper (made by Lumen's "Import folder…"). The clip lives next to this file.
+  // Clips whose last frame doesn't match the first get a short crossfade so the loop has no jump.
+  const CFG = __CONFIG__;
+  const preview = new URLSearchParams(location.search).has('preview');
+  const FADE = 0.8; // seconds
+
+  if (CFG.kind === 'image') {
+    const img = new Image();
+    img.src = preview ? 'poster.jpg' : CFG.file;
+    document.body.append(img);
+    addEventListener('message', (e) => {
+      if (e.data?.type === 'wallpaper:state') img.src = e.data.playing ? CFG.file : 'poster.jpg';
+    });
+  } else {
+    const make = () => {
+      const v = document.createElement('video');
+      Object.assign(v, { muted: true, playsInline: true, poster: 'poster.jpg', preload: preview ? 'none' : 'auto' });
+      document.body.append(v);
+      return v;
+    };
+    const smooth = CFG.crossfade && CFG.duration > FADE * 4;
+    const a = make();
+    const b = smooth ? make() : null;
+    if (b) b.style.opacity = '0';
+    a.loop = !smooth;
+    let cur = a, timer = 0, done = 0, playing = false;
+
+    const load = (v) => { if (!v.getAttribute('src')) v.src = CFG.file; };
+    const schedule = () => {
+      clearTimeout(timer);
+      if (!smooth || !playing) return;
+      const left = (cur.duration || CFG.duration) - cur.currentTime - FADE;
+      timer = setTimeout(fade, Math.max(0, left * 1000));
+    };
+    const fade = () => {
+      const next = cur === a ? b : a;
+      const prev = cur;
+      load(next);
+      next.currentTime = 0;
+      next.play().catch(() => {});
+      document.body.append(next); // incoming clip on top, fading in over the outgoing one
+      next.style.transition = `opacity ${FADE}s linear`;
+      requestAnimationFrame(() => (next.style.opacity = '1'));
+      setTimeout(() => (next.style.opacity = '1'), 50); // in case frames aren't being drawn
+      cur = next;
+      done = setTimeout(() => {
+        prev.pause();
+        prev.style.transition = 'none';
+        prev.style.opacity = '0';
+        schedule();
+      }, FADE * 1000 + 50);
+    };
+    const play = () => {
+      playing = true;
+      load(cur);
+      for (const v of [a, b]) if (v && v !== cur) { v.pause(); v.style.transition = 'none'; v.style.opacity = '0'; }
+      cur.style.opacity = '1';
+      cur.play().then(schedule).catch(() => {});
+    };
+    const pause = () => {
+      playing = false;
+      clearTimeout(timer);
+      clearTimeout(done);
+      a.pause();
+      if (b) b.pause();
+    };
+    if (!preview) play();
+    addEventListener('message', (e) => {
+      if (e.data?.type === 'wallpaper:state') e.data.playing ? play() : pause();
+    });
+  }
+</script>
+</body>
+</html>

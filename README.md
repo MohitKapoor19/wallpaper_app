@@ -27,6 +27,14 @@ on every monitor. It lives in the system tray.
 | **Anime — Video** | Neon Street, Rainy Balcony, Sakura Moon, Pink Sky City (original anime-style loops) |
 | **Your Video / GIF** | loop any MP4, WebM or GIF from your PC |
 
+### Import your own clips
+
+*Settings → Import folder of videos / GIFs…* turns every clip in a folder (and its sub-folders) into its own
+wallpaper card, named after the file and grouped by sub-folder. Lumen saves a poster for each, and clips whose last
+frame doesn't match the first get a short crossfade so the loop doesn't jump. Clips are copied into
+`%APPDATA%\Lumen\wallpapers` on your PC only; hover a card and click **×** to remove one (your original file
+stays). Importing the same folder again only adds new files. Use clips you have the rights to.
+
 ## Download (for friends)
 
 Grab **`Lumen-Setup-x.y.z.exe`** from the [latest release](https://github.com/MohitKapoor19/wallpaper_app/releases/latest)

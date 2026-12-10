@@ -48,6 +48,12 @@
   button.btn { background: #1d2246; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
   button.btn:hover { border-color: #3a4170; }
   .stack { display: grid; gap: 8px; margin-top: 18px; }
+  .card .x { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; border: 0; cursor: pointer;
+             background: rgba(10, 12, 24, .75); color: #fff; font-size: 15px; line-height: 26px; opacity: 0; transition: opacity .15s; }
+  .card:hover .x { opacity: 1; }
+  .card .x:hover { background: #c0394b; }
+  .status { color: var(--muted); font-size: 11.5px; line-height: 1.45; min-height: 0; }
+  .status:empty { display: none; }
   .foot { color: var(--muted); font-size: 11.5px; margin-top: 22px; line-height: 1.5; }
 </style>
 </head>
@@ -69,6 +75,8 @@
   <h2 style="margin-top:22px">System</h2>
   <div class="row"><label>Start with Windows</label><div class="switch"><input type="checkbox" id="startup" /><span></span></div></div>
   <div class="stack">
+    <button class="btn" id="import">Import folder of videos / GIFs…</button>
+    <div class="status" id="importStatus"></div>
     <button class="btn" id="video">Use a video or GIF…</button>
     <button class="btn" id="folder">Open my wallpapers folder</button>
   </div>
@@ -117,6 +125,17 @@
         card.onmouseenter = () => play(true);
         card.onmouseleave = () => play(false);
         card.onclick = () => (w.type === 'video' && !state.settings.videoPath ? lumen.chooseVideo() : lumen.set('wallpaper', w.id));
+        if (w.removable) {
+          const x = document.createElement('button');
+          x.className = 'x';
+          x.title = 'Remove this imported wallpaper';
+          x.textContent = '×';
+          x.onclick = (e) => {
+            e.stopPropagation();
+            if (confirm(`Remove "${w.name}"? Its copied clip is deleted; your original file is not touched.`)) lumen.removeWallpaper(w.id);
+          };
+          card.querySelector('.thumb').appendChild(x);
+        }
         grid.appendChild(card);
       }
       const add = document.createElement('div');
@@ -140,6 +159,23 @@
   $('batteryMode').onclick = (e) => e.target.dataset.v && lumen.set('batteryMode', e.target.dataset.v);
   $('idlePause').onchange = (e) => lumen.set('idlePause', e.target.checked);
   $('video').onclick = () => lumen.chooseVideo();
+  $('import').onclick = async () => {
+    $('import').disabled = true;
+    try {
+      const r = await lumen.importFolder();
+      if (r) {
+        const parts = [`Added ${r.added.length} wallpaper${r.added.length === 1 ? '' : 's'}.`];
+        if (r.skipped.length) parts.push(`${r.skipped.length} already imported.`);
+        if (r.failed.length) parts.push(`Couldn't play: ${r.failed.join(', ')} (try converting to MP4/H.264).`);
+        $('importStatus').textContent = parts.join(' ');
+      } else $('importStatus').textContent = '';
+    } finally {
+      $('import').disabled = false;
+    }
+  };
+  lumen.onImportProgress((p) => {
+    $('importStatus').textContent = p.done < p.total ? `Importing ${p.done + 1} / ${p.total}: ${p.name}…` : '';
+  });
   $('folder').onclick = () => lumen.openUserDir();
 
   lumen.onState(render);

@@ -1,7 +1,7 @@
 {
   "name": "lumen-wallpaper",
   "productName": "Lumen",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A tiny live wallpaper engine for Windows that renders HTML/WebGL wallpapers behind your desktop icons.",
   "main": "src/main.js",
   "private": true,

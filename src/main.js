@@ -4,6 +4,7 @@ const fs = require('fs');
 const { pathToFileURL } = require('url');
 const desktop = require('./desktop');
 const { createTrayIcon } = require('./icon');
+const importer = require('./importer');
 
 // Chromium would otherwise decide our window is hidden behind the icons and stop rendering it.
 app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
@@ -87,6 +88,7 @@ function listWallpapers() {
         name: meta.name || id,
         description: meta.description || '',
         type: meta.type || 'web',
+        removable: source === 'user' && !!meta.imported,
         entry,
         url: pathToFileURL(entry).href,
       });
@@ -353,7 +355,45 @@ async function chooseVideo() {
   pushStateToUI();
 }
 
+let importing = false;
+async function importFolder() {
+  if (importing) return null;
+  const res = await dialog.showOpenDialog(settingsWin ?? undefined, {
+    title: 'Import a folder of videos / GIFs as wallpapers',
+    properties: ['openDirectory'],
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  importing = true;
+  const send = (p) => settingsWin && !settingsWin.isDestroyed() && settingsWin.webContents.send('import-progress', p);
+  try {
+    const out = await importer.importFolder(res.filePaths[0], USER_DIR(), send);
+    pushStateToUI();
+    return out;
+  } finally {
+    importing = false;
+  }
+}
+
+async function removeWallpaper(id) {
+  if (settings.wallpaper === id) {
+    applySetting('wallpaper', DEFAULTS.wallpaper); // release the clip file before deleting it
+    await new Promise((r) => setTimeout(r, 800));
+  }
+  for (let i = 0; i < 5; i++) {
+    try {
+      const ok = importer.removeImported(USER_DIR(), id);
+      pushStateToUI();
+      return ok;
+    } catch {
+      await new Promise((r) => setTimeout(r, 500)); // file briefly locked by the player
+    }
+  }
+  return false;
+}
+
 ipcMain.handle('get-state', () => stateForUI());
+ipcMain.handle('import-folder', () => importFolder());
+ipcMain.handle('remove-wallpaper', (_e, id) => removeWallpaper(String(id)));
 ipcMain.handle('set-setting', (_e, key, value) => applySetting(key, value));
 ipcMain.handle('choose-video', () => chooseVideo());
 ipcMain.handle('open-user-dir', () => {

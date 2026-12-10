@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8" /><title>analyze</title></head>
+<body>
+<script>
+  // Loaded in a hidden window by importer.js. Reads one video/GIF and reports its size, duration,
+  // a poster frame and how much the last frame differs from the first (to decide on a crossfade loop).
+  const src = new URLSearchParams(location.search).get('src');
+  const isImage = /\.(gif|webp|apng|png|jpe?g|avif)$/i.test(src);
+
+  function poster(el, w, h) {
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = Math.round((640 * h) / w);
+    c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.82);
+  }
+  function luma(el) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 36;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(el, 0, 0, 64, 36);
+    const d = g.getImageData(0, 0, 64, 36).data;
+    const out = new Float32Array(64 * 36);
+    for (let i = 0; i < out.length; i++) out[i] = 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2];
+    return out;
+  }
+  const diff = (a, b) => a.reduce((s, v, i) => s + Math.abs(v - b[i]), 0) / a.length;
+  const seek = (v, t) => new Promise((r) => { v.onseeked = () => r(); v.currentTime = t; });
+
+  window.analysis = (async () => {
+    if (isImage) {
+      const img = new Image();
+      img.src = src;
+      await img.decode();
+      return { kind: 'image', width: img.naturalWidth, height: img.naturalHeight, duration: 0, seam: 0, poster: poster(img, img.naturalWidth, img.naturalHeight) };
+    }
+    const v = document.createElement('video');
+    v.muted = true;
+    v.preload = 'auto';
+    v.src = src;
+    await new Promise((ok, fail) => { v.onloadeddata = ok; v.onerror = () => fail(new Error('unsupported')); setTimeout(() => fail(new Error('timeout')), 20000); });
+    const w = v.videoWidth, h = v.videoHeight, dur = v.duration;
+    if (!w || !h || !isFinite(dur)) throw new Error('unsupported');
+    await seek(v, 0);
+    const first = luma(v);
+    await seek(v, Math.min(0.1, dur / 10));
+    const step = diff(first, luma(v)); // how much the clip normally changes in ~0.1 s
+    await seek(v, Math.max(0, dur - 0.04));
+    const last = luma(v);
+    await seek(v, Math.min(2, dur / 3));
+    return { kind: 'video', width: w, height: h, duration: dur, seam: diff(first, last), step, poster: poster(v, w, h) };
+  })();
+</script>
+</body>
+</html>
