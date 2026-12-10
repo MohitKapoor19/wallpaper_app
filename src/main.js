@@ -288,7 +288,20 @@ function openSettings() {
   });
   settingsWin.loadFile(path.join(__dirname, 'settings.html'));
   settingsWin.on('closed', () => (settingsWin = null));
+  // If the page's renderer dies (e.g. too many live previews for the GPU), reload instead of showing a blank window.
+  settingsWin.webContents.on('render-process-gone', () => setTimeout(() => settingsWin?.reload(), 300));
+  settingsWin.on('unresponsive', () => settingsWin?.reload());
 }
+
+// A GPU process crash leaves windows blank until they repaint: reload settings and the wallpapers.
+app.on('child-process-gone', (_e, details) => {
+  if (details.type !== 'GPU') return;
+  console.warn('[lumen] GPU process gone:', details.reason);
+  setTimeout(() => {
+    if (settingsWin && !settingsWin.isDestroyed()) settingsWin.reload();
+    reloadWallpapers();
+  }, 500);
+});
 
 function stateForUI() {
   return {
