@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Firefly Forest</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #03080b; }</style>
+</head>
+<body>
+<script id="frag" type="x-shader/x-fragment">
+float hash11(float x) { return fract(sin(x * 127.1) * 43758.5453); }
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) { float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * noise(p); p = p * 2.02 + 11.; a *= .5; } return v; }
+
+// silhouette coverage of a row of pine trees; p in screen units, ground at y=0
+float pines(vec2 p, float scale, float seed, float aa) {
+  float x = p.x * scale, y = p.y * scale;
+  if (y < 0.) return 1.;
+  float id0 = floor(x);
+  float cover = 0.;
+  for (int k = -1; k <= 1; k++) {
+    float id = id0 + float(k);
+    float h = hash11(id + seed * 17.);
+    float cx = id + .5 + (hash11(id * 3.1 + seed) - .5) * .7;
+    float th = 1.6 + 2.6 * h;
+    float rel = y / th;
+    if (rel > 1.) continue;
+    float w = (1. - rel) * .5 * (.75 + .5 * h);
+    w *= .62 + .38 * (1. - fract(rel * (4. + floor(h * 3.)) + h));  // tiers of branches
+    w = max(w, .05 * step(rel, .15));                                 // trunk
+    cover = max(cover, smoothstep(aa, -aa, abs(x - cx) - w));
+  }
+  return cover;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - .5) * aspect, uv.y);
+  float px = 1. / uRes.y;
+  float t = uTime;
+  vec2 m = uMouse;
+
+  // twilight sky
+  vec3 col = mix(vec3(.05, .16, .17), vec3(.01, .025, .06), smoothstep(.15, .85, uv.y));
+  col += vec3(.12, .2, .15) * exp(-(uv.y - .2) * 5.) * .35;
+
+  // stars
+  vec2 sp = (p + m * .004) * 90.;
+  vec2 sid = floor(sp);
+  float star = step(.94, hash12(sid)) * smoothstep(.15, .0, length(fract(sp) - .5));
+  col += star * smoothstep(.4, .9, uv.y) * (.5 + .5 * sin(t * 1.5 + hash12(sid) * 40.)) * .8;
+
+  // moon
+  vec2 mc = vec2(aspect * .27, .76) + m * .006;
+  float md = length(p - mc);
+  float mr = .055;
+  float crater = fbm((p - mc) * 30.);
+  vec3 moon = vec3(.92, .95, .85) * (.82 + .25 * crater);
+  col += vec3(.35, .5, .45) * exp(-max(md - mr, 0.) * 10.) * .35;
+  col = mix(col, moon, smoothstep(mr + px, mr - px, md));
+
+  // four layers of forest, far (hazy) to near (black)
+  for (int L = 0; L < 4; L++) {
+    float fl = float(L);
+    float base = .3 - fl * .085;
+    float sc = 22. - fl * 4.5;
+    vec2 q = vec2(p.x + m.x * (.01 + fl * .02) + fl * 7.3, uv.y - base - .02 * noise(vec2(p.x * 2. + fl, fl)));
+    float c = pines(q, sc, fl + 1., px * sc * 1.2);
+    vec3 tc = mix(vec3(.06, .14, .15), vec3(.004, .01, .012), fl / 3.);
+    col = mix(col, tc, c);
+    // mist between layers
+    float mist = exp(-max(uv.y - base + .02, 0.) * 14.) * (.55 + .45 * fbm(vec2(p.x * 2. - t * .02 * (fl + 1.), uv.y * 4. + fl)));
+    col += vec3(.1, .2, .19) * mist * .16 * (1. - fl * .2);
+  }
+
+  // fireflies
+  for (int i = 0; i < 48; i++) {
+    float fi = float(i);
+    float h = hash11(fi * 1.37);
+    float depth = hash11(fi * 7.9);
+    vec2 base = vec2((hash11(fi * 3.3) - .5) * aspect * 1.1, .02 + .42 * hash11(fi * 5.1));
+    float sp2 = .15 + .25 * h;
+    vec2 wander = vec2(sin(t * sp2 + fi * 3.) + .5 * sin(t * sp2 * 2.3 + fi), cos(t * sp2 * .8 + fi * 7.) + .5 * sin(t * sp2 * 1.7 + fi * 2.)) * .045;
+    vec2 pos = base + wander + m * .03 * depth;
+    float blink = smoothstep(.55, 1., .5 + .5 * sin(t * (.6 + h) + fi * 13.));
+    float d = length(p - pos);
+    float r = .002 + .003 * depth;
+    float glow = exp(-d * d / (r * r)) + exp(-d / (r * 6.)) * .25;
+    col += vec3(.75, 1., .35) * glow * blink * (.5 + .7 * depth);
+  }
+
+  vec2 v = uv - .5;
+  col *= 1. - dot(v, v) * .5;
+  col = 1. - exp(-col * 1.5);
+  col += (hash12(gl_FragCoord.xy + fract(t) * 50.) - .5) / 170.;
+  gl_FragColor = vec4(col, 1.);
+}
+</script>
+<script src="../_lib/lumen.js"></script>
+<script>Lumen.shader({ frag: document.getElementById('frag').textContent });</script>
+</body>
+</html>

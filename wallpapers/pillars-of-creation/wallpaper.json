@@ -1,0 +1,8 @@
+{
+  "name": "Pillars of Creation",
+  "description": "The real James Webb (NIRCam) image of the Eagle Nebula's Pillars of Creation, brought to life with a slow 2.5D camera dolly, star parallax, gently twinkling diffraction spikes and light drifting through the gas.",
+  "credits": [
+    "Image: 'Pillars of Creation (NIRCam Image)' — SCIENCE: NASA, ESA, CSA, STScI; IMAGE PROCESSING: Joseph DePasquale (STScI), Anton M. Koekemoer (STScI), Alyssa Pagan (STScI). Public domain (NASA) — https://commons.wikimedia.org/wiki/File:Pillars_of_Creation_(NIRCam_Image).jpg (original release: https://webbtelescope.org/contents/media/images/2022/052/01GF423GBQSK6ANC89NTFJW8VM)",
+    "Modified: cropped to 3:2, stars separated from the nebula, depth map estimated with Depth Anything V2 (Small, Apache-2.0), animation added."
+  ]
+}

@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Aurora Lake</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #04050d; }</style>
+</head>
+<body>
+<script id="frag" type="x-shader/x-fragment">
+
+
+const float H = 0.31;   // horizon / lake line (fraction of screen height)
+
+// ---------- noise ----------
+float hash12(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * .1031);
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.x + p3.y) * p3.z);
+}
+vec2 hash22(vec2 p) {
+  vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
+  p3 += dot(p3, p3.yzx + 33.33);
+  return fract((p3.xx + p3.yz) * p3.zy);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x),
+             mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0., a = .5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 5; i++) { v += a * noise(p); p = m * p; a *= .5; }
+  return v;
+}
+float fbm3(vec2 p) {
+  float v = 0., a = .5;
+  mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
+  for (int i = 0; i < 3; i++) { v += a * noise(p); p = m * p; a *= .5; }
+  return v;
+}
+
+// ---------- sky ----------
+vec3 stars(vec2 p, float t, float px) {
+  vec3 col = vec3(0.);
+  // denser stars inside the milky-way band
+  float band = exp(-pow((p.y - 0.28 * p.x - 0.66) / 0.17, 2.));
+  for (int L = 0; L < 3; L++) {
+    float fl = float(L);
+    float sc = 34. + fl * 38.;
+    vec2 q = p * sc + fl * 13.7;
+    vec2 id = floor(q);
+    vec2 f = fract(q) - .5;
+    float h = hash12(id + fl * 17.31);
+    float chance = mix(0.88, 0.62, band) + fl * 0.03;
+    if (h > chance) {
+      vec2 o = (hash22(id + fl * 3.1) - .5) * .7;
+      float d = length(f - o) / sc;                      // distance in screen units
+      float size = mix(0.0006, 0.0022, pow(hash12(id + 5.3), 4.)) * (1. - fl * 0.25);
+      float r = max(size, px * 0.7);
+      float s = exp(-d * d / (r * r)) * (size * size) / (r * r) * 1.6;
+      s += exp(-d / (r * 6.)) * 0.05 * step(0.985, h);  // halo on the brightest
+      float tw = 0.6 + 0.4 * sin(t * (0.8 + 2.5 * hash12(id + 9.1)) + h * 40.);
+      vec3 tint = mix(vec3(.7, .82, 1.), vec3(1., .86, .72), hash12(id + 2.7));
+      col += tint * s * tw;
+    }
+  }
+  return col;
+}
+
+vec3 milkyWay(vec2 p) {
+  float d = (p.y - 0.28 * p.x - 0.66) / 0.17;
+  float band = exp(-d * d);
+  float dust = fbm(p * 3.2 + vec2(4.1, 1.3));
+  float lanes = smoothstep(0.35, 0.75, fbm(p * 7. + 11.));   // dark dust lanes
+  vec3 c = mix(vec3(.12, .10, .25), vec3(.32, .26, .42), dust);
+  return c * band * dust * (1. - 0.6 * lanes) * 0.9;
+}
+
+vec3 aurora(vec2 p, float t) {
+  vec3 acc = vec3(0.);
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float x = p.x * (0.75 + 0.18 * fi) + fi * 4.3;
+    float wav = fbm(vec2(x * 0.7 + t * 0.02 * (1. + fi * 0.35), fi * 7.1 + t * 0.006));
+    float y0 = 0.56 + fi * 0.085 + (wav - .5) * 0.55 + 0.05 * sin(x * 0.9 + t * 0.05 + fi * 2.);
+    float d = p.y - y0;
+    float up = exp(-max(d, 0.) * (3.6 - fi * 0.7));
+    float edge = exp(-max(d, 0.) * 28.);
+    float down = exp(-max(-d, 0.) * 60.);
+    float r1 = noise(vec2(x * 45. + wav * 14., t * 0.15 + fi * 3.));
+    float r2 = noise(vec2(x * 120. + wav * 20., t * 0.3 + fi));
+    float rays = 0.2 + 0.8 * smoothstep(0.3, 1., r1) * (0.55 + 0.45 * r2);
+    float env = 0.25 + 0.75 * smoothstep(0.22, 0.6, fbm3(vec2(x * 0.55 - t * 0.015, fi * 5.3)));
+    float pulse = 0.6 + 0.4 * sin(x * 2.2 - t * 0.35 + fi * 2.1);
+    float a = (up * rays * 0.85 + edge * 0.7) * down * env * pulse;
+    vec3 c = mix(vec3(.12, 1., .55), vec3(.45, .3, 1.), smoothstep(0.0, 0.22, d));
+    c = mix(c, vec3(1., .3, .6), smoothstep(0.16, 0.42, d) * 0.55);
+    acc += c * a * (1.5 - fi * 0.35);
+  }
+  return acc * smoothstep(H, H + 0.12, p.y);
+}
+
+vec3 shootingStar(vec2 p, float t, float aspect) {
+  const float PERIOD = 6.5;
+  float k = floor(t / PERIOD);
+  float lt = t - k * PERIOD;
+  if (hash12(vec2(k, 1.)) > 0.65) return vec3(0.);
+  float dur = 0.7 + 0.5 * hash12(vec2(k, 2.));
+  float prog = lt / dur;
+  if (prog > 1.) return vec3(0.);
+  vec2 s0 = vec2((hash12(vec2(k, 3.)) - .5) * aspect * 0.8, 0.72 + 0.22 * hash12(vec2(k, 4.)));
+  vec2 dir = normalize(vec2(hash12(vec2(k, 5.)) > .5 ? 1. : -1., -0.35 - 0.3 * hash12(vec2(k, 6.))));
+  vec2 head = s0 + dir * prog * 0.45;
+  float len = 0.16 * smoothstep(0., .3, prog);
+  vec2 a = head - dir * len;
+  vec2 pa = p - a;
+  float h = clamp(dot(pa, dir) / max(len, 1e-4), 0., 1.);
+  float d = length(pa - dir * h * len);
+  float fade = smoothstep(0., .15, prog) * (1. - smoothstep(.65, 1., prog));
+  float core = exp(-d * d / 0.0000035) * h * h;
+  return vec3(.85, .92, 1.) * core * fade * 1.8;
+}
+
+// ---------- land ----------
+float ridge(float x, float seed) {
+  float v = 0., a = .55, f = 1.;
+  for (int i = 0; i < 5; i++) {
+    float n = 1. - abs(noise(vec2(x * f, seed + float(i) * 1.7)) * 2. - 1.);
+    v += a * n * n;
+    f *= 2.1; a *= .48;
+  }
+  return v;
+}
+float treeline(float x) {
+  float cell = floor(x * 140.);
+  float tri = abs(fract(x * 140.) - .5) * 2.;
+  float hgt = 0.4 + 0.6 * hash12(vec2(cell, 7.));
+  return (1. - tri) * hgt * 0.016 * step(0.25, hash12(vec2(cell, 3.)));
+}
+
+vec3 sky(vec2 p, float t, float px, float aspect, vec2 m) {
+  float h = clamp((p.y - H) / (1. - H), 0., 1.);
+  vec3 col = mix(vec3(.05, .09, .17), vec3(.012, .016, .045), pow(h, .55));
+  col += vec3(.06, .16, .2) * exp(-(p.y - H) * 9.) * 0.6;        // horizon airglow
+
+  vec2 ps = p + m * 0.006;
+  col += milkyWay(ps);
+  col += stars(ps, t, px);
+  vec3 aur = aurora(p + m * 0.012, t);
+  col += aur;
+  col += shootingStar(ps, t, aspect);
+
+  // far mountains
+  float x0 = p.x + m.x * 0.018;
+  float h0 = H + 0.01 + 0.25 * ridge(x0 * 0.9 + 2., 1.);
+  float a0 = smoothstep(h0 + px, h0 - px, p.y);
+  vec3 c0 = vec3(.07, .085, .17) + vec3(.05, .16, .14) * exp(-(h0 - p.y) * 30.) * 0.6; // aurora rim light
+  col = mix(col, c0, a0);
+
+  // mid ridge
+  float x1 = p.x + m.x * 0.035;
+  float h1 = H + 0.005 + 0.13 * ridge(x1 * 1.7 + 9., 5.);
+  float a1 = smoothstep(h1 + px, h1 - px, p.y);
+  vec3 c1 = vec3(.03, .04, .09) + vec3(.03, .08, .09) * exp(-(h1 - p.y) * 45.) * 0.5;
+  col = mix(col, c1, a1);
+
+  // near forested shore
+  float x2 = p.x + m.x * 0.06;
+  float h2 = H + 0.004 + 0.035 * fbm3(vec2(x2 * 3.5, 9.)) + treeline(x2);
+  float a2 = smoothstep(h2 + px, h2 - px, p.y);
+  col = mix(col, vec3(.008, .012, .025), a2);
+
+  // thin mist sitting on the water line
+  float mist = exp(-abs(p.y - H - 0.01) * 60.) * (0.6 + 0.4 * fbm3(vec2(p.x * 3. - t * 0.03, t * 0.02)));
+  col += vec3(.1, .16, .2) * mist * 0.35;
+  return col;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - .5) * aspect, uv.y);
+  float px = 1. / uRes.y;
+  float t = uTime;
+  vec2 m = uMouse * vec2(1., .5);
+
+  vec3 col;
+  if (uv.y >= H) {
+    col = sky(p, t, px, aspect, m);
+  } else {
+    float depth = H - uv.y;
+    float w = 1. / (depth + 0.015);                       // perspective wave coordinate
+    float n1 = noise(vec2(p.x * 3. + t * 0.05, w * 1.1 - t * 0.6));
+    float n2 = noise(vec2(p.x * 14. + t * 0.2, w * 2.4 - t * 1.2));
+    float amp = 0.0015 + depth * 0.035;
+    vec2 off = vec2((n1 - .5) * amp * 0.6, (n2 - .5) * amp);
+    vec2 q = vec2(p.x + off.x, H + depth + off.y);
+    vec3 refl = sky(q, t, px * 2., aspect, m);
+    float fres = mix(0.85, 0.45, smoothstep(0., H, depth));
+    col = refl * fres * vec3(.8, .92, 1.);
+    col = mix(col, vec3(.008, .015, .035), smoothstep(0.04, H, depth) * 0.45);
+    // sparkle where ripples catch the aurora
+    float glint = pow(max(n2, 0.), 12.) * smoothstep(0.0, 0.05, depth) * (1. - smoothstep(0.1, 0.3, depth));
+    col += vec3(.2, .9, .6) * glint * 0.25;
+  }
+
+  // vignette + gentle tonemap + dither against banding
+  vec2 v = uv - .5;
+  col *= 1. - dot(v, v) * 0.55;
+  col = 1. - exp(-col * 1.35);
+  col += (hash12(gl_FragCoord.xy + fract(t) * 91.) - .5) / 160.;
+  gl_FragColor = vec4(col, 1.);
+}
+</script>
+<script src="../_lib/lumen.js"></script>
+<script>Lumen.shader({ frag: document.getElementById('frag').textContent });</script>
+</body>
+</html>

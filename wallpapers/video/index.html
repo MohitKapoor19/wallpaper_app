@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Video wallpaper</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+  video, img, canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; object-fit: cover; }
+  .empty { position: fixed; inset: 0; display: grid; place-items: center; color: #8b90a8;
+           font: 500 15px/1.4 "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+           background: radial-gradient(ellipse at 50% 120%, #1a1f3d, #06070e 70%); }
+</style>
+</head>
+<body>
+<script>
+  const params = new URLSearchParams(location.search);
+  const src = params.get('src');
+  const preview = params.has('preview');
+  const isImage = src && /\.(gif|webp|apng|png|jpe?g|avif)(\?|$)/i.test(src);
+
+  if (!src) {
+    document.body.innerHTML = '<div class="empty">Pick a video or GIF in Lumen to use it as your wallpaper.</div>';
+  } else if (isImage) {
+    // GIF / animated WebP / still image. <img> can't pause, so when Lumen pauses we freeze the
+    // current frame onto a canvas and unload the image (stops decoding = no battery cost).
+    const img = new Image();
+    const still = document.createElement('canvas');
+    still.style.display = 'none';
+    document.body.append(img, still);
+    let playing = !preview;
+    const freeze = () => {
+      if (img.naturalWidth) {
+        still.width = img.naturalWidth;
+        still.height = img.naturalHeight;
+        still.getContext('2d').drawImage(img, 0, 0);
+        still.style.display = 'block';
+      }
+      img.style.display = 'none';
+      img.removeAttribute('src');
+    };
+    const play = () => {
+      img.onload = () => { still.style.display = 'none'; img.style.display = 'block'; };
+      img.src = src;
+    };
+    if (playing) play();
+    else { img.onload = () => freeze(); img.src = src; } // previews: first frame only
+    addEventListener('message', (e) => {
+      if (e.data?.type !== 'wallpaper:state' || !!e.data.playing === playing) return;
+      playing = !!e.data.playing;
+      playing ? play() : freeze();
+    });
+  } else {
+    const v = document.createElement('video');
+    Object.assign(v, { src, muted: true, loop: true, autoplay: !preview, playsInline: true, preload: 'metadata' });
+    document.body.appendChild(v);
+    addEventListener('message', (e) => {
+      if (e.data?.type === 'wallpaper:state') e.data.playing ? v.play().catch(() => {}) : v.pause();
+    });
+  }
+</script>
+</body>
+</html>

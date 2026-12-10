@@ -1,0 +1,9 @@
+{
+ "name": "Spa · RB19 — Real",
+ "description": "Real photo of Verstappen's 2023 Red Bull RB19 tracking past Eau Rouge and Raidillon.",
+ "credits": [
+  "Car: 'FIA F1 Austria 2023 Nr. 1 (2)' by Lukas Raich, CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:FIA_F1_Austria_2023_Nr._1_(2).jpg",
+  "Backdrop: 'Eau Rouge at Spa Francorchamps' by ContextCreator, CC0 — https://commons.wikimedia.org/wiki/File:Eau_Rouge_at_Spa_Francorchamps.jpg",
+  "Modified: car cut out (BiRefNet), composited, lens blur and animation added."
+ ]
+}

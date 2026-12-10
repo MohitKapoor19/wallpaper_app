@@ -1,0 +1,4 @@
+*.log
+.shots/
+dist/
+node_modules/

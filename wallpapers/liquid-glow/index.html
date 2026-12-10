@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Liquid Glow</title>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; background: #0a0820; }</style>
+</head>
+<body>
+<script id="frag" type="x-shader/x-fragment">
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); vec2 u = f * f * (3. - 2. * f);
+  return mix(mix(hash12(i), hash12(i + vec2(1, 0)), u.x), mix(hash12(i + vec2(0, 1)), hash12(i + vec2(1, 1)), u.x), u.y);
+}
+float fbm(vec2 p) {
+  float v = 0., a = .5;
+  mat2 r = mat2(.8, .6, -.6, .8);
+  for (int i = 0; i < 4; i++) { v += a * noise(p); p = r * p * 2.01 + 7.; a *= .5; }
+  return v;
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy / uRes;
+  float aspect = uRes.x / uRes.y;
+  vec2 p = vec2((uv.x - .5) * aspect, uv.y - .5) * 1.6;
+  float t = uTime * .6;
+
+  // the cursor gently pushes the liquid
+  vec2 mc = uMouse * vec2(aspect * .8, .8);
+  vec2 dm = p - mc;
+  p += dm * .18 * exp(-dot(dm, dm) * 2.);
+
+  vec2 q = vec2(fbm(p + vec2(0., t * .05)), fbm(p + vec2(5.2, 1.3) - t * .04));
+  vec2 r = vec2(fbm(p + 1.8 * q + vec2(1.7, 9.2) + t * .07), fbm(p + 1.8 * q + vec2(8.3, 2.8) - t * .05));
+  float f = fbm(p + 2.2 * r);
+
+  float k = smoothstep(.32, .72, f);
+  vec3 col = mix(vec3(.015, .015, .07), vec3(.3, .08, .55), k);
+  col = mix(col, vec3(1.1, .3, .55), smoothstep(.45, .85, k) * smoothstep(.35, .65, r.x));
+  col = mix(col, vec3(1.2, .6, .25), smoothstep(.6, 1., k) * smoothstep(.45, .75, q.y));
+  col = mix(col, vec3(.1, .7, .95), smoothstep(.5, .78, r.y) * (1. - k) * .85);
+  col += vec3(1., .8, 1.) * pow(k, 6.) * .35;                            // soft sheen
+
+  vec2 v = uv - .5;
+  col *= 1. - dot(v, v) * .4;
+  col = 1. - exp(-col * 1.4);
+  col += (hash12(gl_FragCoord.xy + fract(uTime) * 50.) - .5) / 90.;      // film grain
+  gl_FragColor = vec4(col, 1.);
+}
+</script>
+<script src="../_lib/lumen.js"></script>
+<script>
+  // Soft, blurry content: rendering at low resolution looks identical and saves a lot of power.
+  Lumen.shader({ frag: document.getElementById('frag').textContent, maxScale: 0.35 });
+</script>
+</body>
+</html>

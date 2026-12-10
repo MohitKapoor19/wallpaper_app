@@ -1,0 +1,9 @@
+{
+ "name": "Baku · RB19 — Real",
+ "description": "Real photo of Verstappen's 2023 Red Bull RB19 tracking past the Flame Towers, sparks off the plank.",
+ "credits": [
+  "Car: 'FIA F1 Austria 2023 Nr. 1 (2)' by Lukas Raich, CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:FIA_F1_Austria_2023_Nr._1_(2).jpg",
+  "Backdrop: 'Baku Boulevard 2024' by Rufatazizzade, CC BY-SA 4.0 — https://commons.wikimedia.org/wiki/File:Baku_Boulevard_2024.jpg",
+  "Modified: car cut out (BiRefNet), composited, lens blur and animation added."
+ ]
+}
